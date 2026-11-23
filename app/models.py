@@ -130,6 +130,8 @@ class Task(SQLModel, table=True):
     # Predecessors live in TaskDependency: a task waits for all of them.
     # When true, re-align skips this task and schedules around its existing dates.
     pinned: bool = Field(default=False)
+    # Email when this task is done (errors are always emailed).
+    notify: bool = Field(default=False)
     # Set when one of this task's dependencies was deleted: that link is removed
     # and status forced to blocked, signalling the user to review its dependencies.
     dependency_broken: bool = Field(default=False)

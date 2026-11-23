@@ -11,7 +11,10 @@ from app.dependencies import (
     would_cycle,
 )
 from app.email import send_notification
-from app.models import AppSettings, Project, Resource, ResourcePool, Task, TaskResource, TaskStatus
+from app.models import (
+    AppSettings, Project, Resource, ResourceKind, ResourcePool, Task, TaskDependency,
+    TaskResource, TaskStatus,
+)
 from app.reflow import project_names, run_reflow
 from app.schemas import TaskCreate, TaskRead, TaskSummary, TaskUpdate
 from app.validation import DBId, OptionalDBIdQuery
@@ -21,10 +24,31 @@ def _reflow(session: Session) -> None:
     run_reflow(session)
 
 
+def _waiting_humans(session: Session, task: Task) -> list[Task]:
+    """Open tasks, assigned to a human, that depend on this one."""
+    return list(session.exec(
+        select(Task).distinct()
+        .join(TaskDependency, TaskDependency.task_id == Task.id)
+        .join(TaskResource, TaskResource.task_id == Task.id)
+        .join(Resource, Resource.id == TaskResource.resource_id)
+        .where(TaskDependency.depends_on_id == task.id)
+        .where(Resource.kind == ResourceKind.human)
+        .where(Task.status.not_in(FINISHED))
+        .order_by(Task.id)
+    ).all())
+
+
 def _notify_status(session: Session, task: Task) -> None:
-    # No email for failed: a task only gets there by someone moving it on from
-    # error (already emailed) or marking it by hand.
-    if task.status not in (TaskStatus.done, TaskStatus.error):
+    """Email errors always; email done only for a task flagged notify or one a
+    human task depends on. No email for failed: a task only gets there by
+    someone moving it on from error (already emailed) or marking it by hand."""
+    if task.status == TaskStatus.error:
+        waiting = []
+    elif task.status == TaskStatus.done:
+        waiting = _waiting_humans(session, task)
+        if not task.notify and not waiting:
+            return
+    else:
         return
     proj = session.get(Project, task.project_id)
     proj_name = proj.name if proj else f"project {task.project_id}"
@@ -34,6 +58,15 @@ def _notify_status(session: Session, task: Task) -> None:
         lines.append(f"Duration: {task.duration:.2f}h")
     if task.exit_code is not None:
         lines.append(f"Exit code: {task.exit_code}")
+    if waiting:
+        deps = dependency_map(session, [w.id for w in waiting])
+        lines.append("\nHuman tasks waiting on this one:")
+        for w in waiting:
+            others = [d for d in deps.get(w.id, [])
+                      if d != task.id and session.get(Task, d).status != TaskStatus.done]
+            state = "ready to start" if not others else \
+                "still waiting on " + ", ".join(f"#{d}" for d in others)
+            lines.append(f"  • #{w.id} {w.title} ({state})")
     if task.log_tail:
         snippet = "\n".join(task.log_tail.splitlines()[-10:])
         lines.append(f"\nLog (last 10 lines):\n{snippet}")
@@ -355,6 +388,7 @@ def copy_task(task_id: int = DBId(), session: Session = Depends(get_db)):
         end_date=new_end,
         duration=task.duration,
         project_id=task.project_id,
+        notify=task.notify,
     )
     session.add(new_task)
     session.flush()

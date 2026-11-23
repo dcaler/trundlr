@@ -63,6 +63,8 @@ async function showTaskBoard(el, showCompleted = false, resourceFilter = null, h
     const pinnedBtn = t.status === 'todo'
       ? `<button class="pin-btn btn btn-ghost" data-id="${t.id}" data-pinned="${t.pinned ? '1' : '0'}" title="${t.pinned ? 'Unpin (re-align will reschedule)' : 'Pin (preserve timing through re-align)'}" style="padding:0.1em 0.35em;font-size:0.9em;opacity:${t.pinned ? '1' : '0.35'}">${t.pinned ? '📌' : '📌'}</button>`
       : '';
+    const notifyBtn = COMPLETED.has(t.status) ? ''
+      : `<button class="notify-btn btn btn-ghost" data-id="${t.id}" data-notify="${t.notify ? '1' : '0'}" title="${t.notify ? 'Stop emailing when done' : 'Email me when done'}" style="padding:0.1em 0.35em;font-size:0.9em;opacity:${t.notify ? '1' : '0.35'}">🔔</button>`;
 
     return `<tr style="${rowStyle}" data-id="${t.id}">
       <td>
@@ -77,7 +79,7 @@ async function showTaskBoard(el, showCompleted = false, resourceFilter = null, h
       <td style="font-size:0.85em;white-space:nowrap">${fmtDt(t.start_date)}</td>
       <td style="font-size:0.85em;white-space:nowrap">${fmtDt(t.end_date)}</td>
       <td style="font-size:0.85em">${t.duration != null ? t.duration + 'h' : '—'}</td>
-      <td style="text-align:center">${pinnedBtn}</td>
+      <td style="text-align:center;white-space:nowrap">${pinnedBtn}${notifyBtn}</td>
     </tr>`;
   }).join('');
 
@@ -193,6 +195,15 @@ async function showTaskBoard(el, showCompleted = false, resourceFilter = null, h
       }
       try {
         await api.patch(`/tasks/${sel.dataset.id}`, patch);
+        await showTaskBoard(el, showCompleted, resourceFilter, hideDepUnmet);
+      } catch (err) { alert(`Error: ${err.message}`); }
+    });
+  });
+
+  el.querySelectorAll('.notify-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      try {
+        await api.patch(`/tasks/${btn.dataset.id}`, { notify: btn.dataset.notify !== '1' });
         await showTaskBoard(el, showCompleted, resourceFilter, hideDepUnmet);
       } catch (err) { alert(`Error: ${err.message}`); }
     });

@@ -152,6 +152,7 @@ class TaskCreate(BaseModel):
     end_date: Optional[datetime] = None
     duration: Optional[PositiveFloat] = None
     status: TaskStatus = TaskStatus.todo
+    notify: bool = False
 
     def all_dependency_ids(self) -> list[int]:
         ids = list(self.depends_on_ids)
@@ -181,6 +182,7 @@ class TaskUpdate(BaseModel):
     exit_code: Optional[int] = None
     log_tail: Optional[str] = None
     pinned: Optional[bool] = None
+    notify: Optional[bool] = None
     dependency_broken: Optional[bool] = None
     project_id: Optional[BodyId] = None
 
@@ -209,6 +211,7 @@ class TaskSummary(BaseModel):
     # Deprecated: the lowest of depends_on_ids (null if none). Use depends_on_ids.
     depends_on_id: Optional[int] = None
     pinned: bool = False
+    notify: bool = False
     dependency_broken: bool = False
     pool_id: Optional[int] = None
 

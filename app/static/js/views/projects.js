@@ -404,6 +404,7 @@ async function showProjectDetail(el, projectId, editingTaskId = null, scrollY = 
             <div><label>Title</label><input name="title" value="${escHtml(t.title)}" required style="width:160px"></div>
             <div><label>Description</label><input name="description" value="${escHtml(t.description || '')}" style="width:240px" placeholder="Optional description"></div>
             <div><label>Command</label><input name="command" value="${escHtml(t.command || '')}" style="width:280px;font-family:monospace" placeholder="shell command (cpu/gpu tasks)"></div>
+            <div><label>Email</label><label style="white-space:nowrap;font-weight:normal"><input type="checkbox" name="notify"${t.notify ? ' checked' : ''}> when done</label></div>
             <div><label>Resources</label>${resourceCheckboxes(t.resource_ids || [])}</div>
             <div>${dependencyPicker(depIds(t), t.id)}</div>
             <div><label>Start</label>
@@ -503,6 +504,7 @@ async function showProjectDetail(el, projectId, editingTaskId = null, scrollY = 
       <div><label>Title *</label><input name="title" required placeholder="Task title" style="width:180px"></div>
       <div><label>Description</label><input name="description" placeholder="Optional description" style="width:240px"></div>
       <div><label>Command</label><input name="command" placeholder="shell command (cpu/gpu tasks)" style="width:280px;font-family:monospace"></div>
+      <div><label>Email</label><label style="white-space:nowrap;font-weight:normal"><input type="checkbox" name="notify"> when done</label></div>
       <div><label>Resources</label>${resourceCheckboxes([])}</div>
       <div>${dependencyPicker([], null)}</div>
       <div><label>Start</label>
@@ -604,6 +606,7 @@ async function showProjectDetail(el, projectId, editingTaskId = null, scrollY = 
         end_date: fd.get('end_date') ? `${fd.get('end_date')}T${fd.get('end_time') || '00:00'}` : null,
         duration: durRaw ? parseFloat(durRaw) : null,
         status: fd.get('status'),
+        notify: fd.has('notify'),
       });
       await showProjectDetail(el, projectId);
     } catch (err) { alert(`Error: ${err.message}`); }
@@ -647,6 +650,7 @@ async function showProjectDetail(el, projectId, editingTaskId = null, scrollY = 
           end_date: fd.get('end_date') ? `${fd.get('end_date')}T${fd.get('end_time') || '00:00'}` : null,
           duration: durRaw ? parseFloat(durRaw) : null,
           status: fd.get('status'),
+          notify: fd.has('notify'),
           project_id: newProjectId,
         });
         // If task moved to a different project, navigate there so it's visible

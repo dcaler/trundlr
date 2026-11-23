@@ -275,6 +275,8 @@ def apply_migrations(engine):
             conn.execute(text("ALTER TABLE task ADD COLUMN pool_id INTEGER REFERENCES resource(id)"))
         if "worked_hours" not in task_cols2:
             conn.execute(text("ALTER TABLE task ADD COLUMN worked_hours REAL"))
+        if "notify" not in task_cols2:
+            conn.execute(text("ALTER TABLE task ADD COLUMN notify INTEGER NOT NULL DEFAULT 0"))
         if "eligible_since" not in task_cols2:
             _backfill_eligible_since(conn)
         conn.commit()

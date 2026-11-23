@@ -304,7 +304,7 @@ def test_emails_carry_task_numbers(client, project_id, monkeypatch):
     monkeypatch.setattr(tasks_router, "send_notification", capture)
     gpu = _gpu(client, "GPU")
 
-    done = _task(client, project_id, gpu)
+    done = _task(client, project_id, gpu, notify=True)
     client.patch(f"/api/tasks/{done}", json={"status": "done"})
     subject, body = sent[-1]
     assert subject == f"DONE: #{done} t" and f"Task: #{done} t" in body
@@ -343,13 +343,69 @@ def test_editing_a_done_task_does_not_resend_done_email(client, project_id, monk
     monkeypatch.setattr(tasks_router, "send_notification",
                         lambda _s, subject, body, **_: sent.append(subject))
     gpu = _gpu(client, "GPU")
-    t = _task(client, project_id, gpu)
+    t = _task(client, project_id, gpu, notify=True)
     client.patch(f"/api/tasks/{t}", json={"status": "done"})
     assert sent == [f"DONE: #{t} t"]
     # The edit form sends the whole task back, status included.
     r = client.patch(f"/api/tasks/{t}", json={"status": "done", "duration": 2.5})
     assert r.status_code == 200 and r.json()["duration"] == 2.5
     assert sent == [f"DONE: #{t} t"]
+
+
+# ── Which finished tasks are emailed ─────────────────────────────────────────
+
+def _capture_done_mail(monkeypatch):
+    import app.routers.tasks as tasks_router
+    sent = []
+    monkeypatch.setattr(tasks_router, "send_notification",
+                        lambda _s, subject, body, **_: sent.append((subject, body)))
+    return sent
+
+
+def _human(client, name="Me"):
+    return client.post("/api/resources/", json={"name": name, "kind": "human", **_ALWAYS}).json()["id"]
+
+
+def test_done_is_not_emailed_by_default(client, project_id, monkeypatch):
+    sent = _capture_done_mail(monkeypatch)
+    t = _task(client, project_id, _gpu(client, "GPU"))
+    client.patch(f"/api/tasks/{t}", json={"status": "done"})
+    assert sent == []
+
+
+def test_done_is_emailed_when_flagged(client, project_id, monkeypatch):
+    sent = _capture_done_mail(monkeypatch)
+    t = _task(client, project_id, _gpu(client, "GPU"))
+    assert client.patch(f"/api/tasks/{t}", json={"notify": True}).json()["notify"] is True
+    client.patch(f"/api/tasks/{t}", json={"status": "done"})
+    assert [s for s, _ in sent] == [f"DONE: #{t} t"]
+
+
+def test_done_is_emailed_when_a_human_task_waits_on_it(client, project_id, monkeypatch):
+    sent = _capture_done_mail(monkeypatch)
+    gpu, me = _gpu(client, "GPU"), _human(client)
+    a = _task(client, project_id, gpu)
+    b = _task(client, project_id, gpu)
+    ready = _task(client, project_id, me, title="review", depends_on_ids=[a])
+    waiting = _task(client, project_id, me, title="write up", depends_on_ids=[a, b])
+    _task(client, project_id, gpu, depends_on_ids=[a])  # a machine dependent alone sends nothing
+    client.patch(f"/api/tasks/{a}", json={"status": "done"})
+    assert len(sent) == 1
+    subject, body = sent[0]
+    assert subject == f"DONE: #{a} t"
+    assert f"#{ready} review (ready to start)" in body
+    assert f"#{waiting} write up (still waiting on #{b})" in body
+
+
+def test_done_with_only_machine_or_finished_dependents_is_not_emailed(client, project_id, monkeypatch):
+    sent = _capture_done_mail(monkeypatch)
+    gpu, me = _gpu(client, "GPU"), _human(client)
+    a = _task(client, project_id, gpu)
+    _task(client, project_id, gpu, depends_on_ids=[a])
+    gone = _task(client, project_id, me, depends_on_ids=[a])
+    client.patch(f"/api/tasks/{gone}", json={"status": "failed"})
+    client.patch(f"/api/tasks/{a}", json={"status": "done"})
+    assert sent == []
 
 
 # ── skip_reflow (batch scripts) ──────────────────────────────────────────────
