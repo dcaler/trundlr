@@ -119,9 +119,11 @@ def _keep_time(session: Session, task: Task, updates: dict) -> None:
             worked = (task.worked_hours or 0) + _hours(task.start_date, _now_naive(session))
             updates["worked_hours"] = round(worked, 2)
         updates["start_date"] = None  # the clock stops; resuming sets a new start
-    elif new == TaskStatus.done and updates.get("end_date"):
+    elif new == TaskStatus.done and updates.get("end_date") and task.status in (
+            TaskStatus.in_progress, TaskStatus.paused):
         # Marked done by hand with its actual end: duration is the real time worked.
         # A paused task has no start_date, so only banked hours count.
+        # Done straight from todo was never clocked, so its duration is kept.
         worked = task.worked_hours or 0
         if task.start_date:
             worked += _hours(task.start_date, updates["end_date"])

@@ -305,14 +305,13 @@ def _task_with_estimate(client, project_id, start, hours=3.0):
     return resp.json()["id"]
 
 
-def test_done_from_todo_counts_elapsed_not_estimate(client, project_id):
-    # Started at the scheduled time without being marked in progress: the
-    # duration is the time from start to end, not that plus the 3h estimate.
+def test_done_from_todo_keeps_duration(client, project_id):
+    # Never marked in progress, so no time was clocked: the duration is left as is.
     tid = _task_with_estimate(client, project_id, "2026-11-19T09:00:00")
     resp = client.patch(f"/api/tasks/{tid}", json={
         "status": "done", "end_date": "2026-11-19T11:30:00"})
     assert resp.status_code == 200
-    assert resp.json()["duration"] == 2.5
+    assert resp.json()["duration"] == 3.0
 
 
 def test_done_from_in_progress_counts_elapsed_not_estimate(client, project_id):
