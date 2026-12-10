@@ -40,9 +40,8 @@ def run(expr: str):
     return json.loads(out.stdout)
 
 
-def test_dep_ids_prefers_list_and_falls_back_to_old_field():
+def test_dep_ids_reads_the_list():
     assert run("depIds({depends_on_ids: [2, 3]})") == [2, 3]
-    assert run("depIds({depends_on_id: 5})") == [5]
     assert run("depIds({})") == []
 
 

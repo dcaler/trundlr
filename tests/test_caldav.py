@@ -225,7 +225,7 @@ def test_multiget_404s_missing_event(client):
 
 
 def test_caldav_delete_of_task_with_dependent_does_not_500(client):
-    # Regression: a raw `DELETE FROM task` hit the depends_on_id self-FK and
+    # Regression: a raw `DELETE FROM task` hit the dependency self-FK and
     # raised sqlite3.IntegrityError (500) when another task depended on the
     # one being deleted via CalDAV. The REST /api/tasks/{id} delete already
     # clears dependents first; caldav_delete_event must do the same.
@@ -236,14 +236,14 @@ def test_caldav_delete_of_task_with_dependent_does_not_500(client):
         "title": "Dep",
         "project_id": project["id"],
         "resource_ids": [rid],
-        "depends_on_id": predecessor["id"],
+        "depends_on_ids": [predecessor["id"]],
     }).json()
 
     resp = client.delete(f"/caldav/calendars/{rid}/task-{predecessor['id']}@trundlr.ics")
     assert resp.status_code == 204, resp.text
 
     refreshed = client.get(f"/api/tasks/{dependent['id']}").json()
-    assert refreshed["depends_on_id"] is None
+    assert refreshed["depends_on_ids"] == []
     assert refreshed["dependency_broken"] is True
 
 

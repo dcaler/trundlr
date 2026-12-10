@@ -104,8 +104,6 @@ class TestInstantiate:
                             json={"project_id": pid}).json()
         assert [t["title"] for t in tasks] == ["Init 1", "Gather 1", "Collect 1", "Draft 1", "Review 1"]
         # first step has no dependency; each subsequent depends on the previous
-        assert tasks[0]["depends_on_id"] is None
-        assert all(tasks[i]["depends_on_id"] == tasks[i - 1]["id"] for i in range(1, len(tasks)))
         assert tasks[0]["depends_on_ids"] == []
         assert all(tasks[i]["depends_on_ids"] == [tasks[i - 1]["id"]] for i in range(1, len(tasks)))
         # duration + command + resources copied from the template; no dates
@@ -119,7 +117,7 @@ class TestInstantiate:
         client.post(f"/api/cycle-templates/{tid}/instantiate", json={"project_id": pid})
         c2 = client.post(f"/api/cycle-templates/{tid}/instantiate", json={"project_id": pid}).json()
         assert [t["title"] for t in c2] == ["Init 2", "Gather 2", "Collect 2", "Draft 2", "Review 2"]
-        assert c2[0]["depends_on_id"] is None  # cycle 2 does NOT chain to cycle 1
+        assert c2[0]["depends_on_ids"] == []  # cycle 2 does NOT chain to cycle 1
 
     def test_number_is_highest_plus_one(self, seeded):
         """A pre-existing 'Init 5' forces the whole next cycle to number 6."""

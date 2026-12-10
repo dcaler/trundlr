@@ -12,10 +12,9 @@ function registerView(path, renderFn) {
 
 // ── Task dependencies (a task waits for all of them) ─────────────────────
 
-/** Ids of the tasks `t` depends on (falls back to the deprecated single field). */
+/** Ids of the tasks `t` depends on. */
 function depIds(t) {
-  if (Array.isArray(t.depends_on_ids)) return t.depends_on_ids;
-  return t.depends_on_id ? [t.depends_on_id] : [];
+  return Array.isArray(t.depends_on_ids) ? t.depends_on_ids : [];
 }
 
 /** True if any of `t`'s dependencies is not done (a missing one counts as not done). */

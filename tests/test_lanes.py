@@ -219,7 +219,7 @@ def test_dual_task_before_its_start_does_not_drain(client, lanes, project_id):
 def test_dual_task_with_unmet_dependency_does_not_drain(client, lanes, project_id):
     gpu0, _, dual = lanes
     upstream = _task(client, project_id, gpu0, title="upstream")
-    _task(client, project_id, dual, depends_on_id=upstream)
+    _task(client, project_id, dual, depends_on_ids=[upstream])
     assert _claim(client, gpu0).json()["id"] == upstream
 
 
@@ -614,7 +614,7 @@ def test_stale_reset_lands_in_error(client, project_id):
 def test_only_done_satisfies_a_dependency(client, project_id, status):
     gpu = _gpu(client, "GPU")
     up = _task(client, project_id, gpu, title="up")
-    down = _task(client, project_id, gpu, title="down", depends_on_id=up)
+    down = _task(client, project_id, gpu, title="down", depends_on_ids=[up])
     _set_status(client, up, status)
     resp = _claim(client, gpu)
     assert resp.status_code == 204 and resp.headers["X-Runner-Idle"].startswith(f"waiting-dep:{down}")

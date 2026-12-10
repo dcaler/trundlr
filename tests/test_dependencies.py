@@ -1,4 +1,4 @@
-"""Multiple dependencies per task: API, deprecated depends_on_id, cycles,
+"""Multiple dependencies per task: API, cycles,
 deletion, and the runner waiting for all of them."""
 
 import pytest
@@ -49,23 +49,11 @@ def test_create_with_several_dependencies(client, project_id):
     b = _task(client, project_id, "b")
     c = _task(client, project_id, "c", depends_on_ids=[b["id"], a["id"]])
     assert c["depends_on_ids"] == sorted([a["id"], b["id"]])
-    assert c["depends_on_id"] == min(a["id"], b["id"])  # deprecated: lowest id
+    assert "depends_on_id" not in c
     got = client.get(f"/api/tasks/{c['id']}").json()
     assert got["depends_on_ids"] == c["depends_on_ids"]
     listed = next(t for t in client.get("/api/tasks/").json() if t["id"] == c["id"])
     assert listed["depends_on_ids"] == c["depends_on_ids"]
-
-
-def test_deprecated_single_depends_on_id_still_works(client, project_id):
-    a = _task(client, project_id, "a")
-    b = _task(client, project_id, "b")
-    c = _task(client, project_id, "c", depends_on_id=a["id"])
-    assert c["depends_on_ids"] == [a["id"]]
-    # PATCH with the old field replaces all dependencies with that one.
-    _patch(client, c["id"], depends_on_ids=[a["id"], b["id"]])
-    resp = _patch(client, c["id"], depends_on_id=b["id"])
-    assert resp.json()["depends_on_ids"] == [b["id"]]
-    assert _patch(client, c["id"], depends_on_id=None).json()["depends_on_ids"] == []
 
 
 def test_patch_replaces_and_clears_dependencies(client, project_id):
@@ -77,11 +65,16 @@ def test_patch_replaces_and_clears_dependencies(client, project_id):
     assert _patch(client, c["id"], depends_on_ids=[]).json()["depends_on_ids"] == []
 
 
-def test_both_fields_at_once_rejected(client, project_id):
+def test_removed_depends_on_id_is_rejected(client, project_id):
     a = _task(client, project_id, "a")
-    c = _task(client, project_id, "c")
-    resp = _patch(client, c["id"], depends_on_ids=[a["id"]], depends_on_id=a["id"])
+    resp = client.post("/api/tasks/", json={"title": "x", "project_id": project_id,
+                                            "depends_on_id": a["id"]})
     assert resp.status_code == 422
+    assert "depends_on_ids" in resp.text
+    c = _task(client, project_id, "c")
+    assert _patch(client, c["id"], depends_on_id=a["id"]).status_code == 422
+    assert _patch(client, c["id"], depends_on_id=None).status_code == 422
+    assert client.get(f"/api/tasks/{c['id']}").json()["depends_on_ids"] == []
 
 
 def test_missing_dependency_rejected(client, project_id):

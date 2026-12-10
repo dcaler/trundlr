@@ -144,7 +144,7 @@ def test_finishing_early_pulls_dependent_work_forward(client, project_id):
     gpu = _gpu(client, "GPU")
     a = _task(client, project_id, gpu, duration=10)
     assert client.post(f"/api/runner/{gpu}/claim").status_code == 200
-    b = _task(client, project_id, gpu, duration=1, depends_on_id=a)
+    b = _task(client, project_id, gpu, duration=1, depends_on_ids=[a])
     assert datetime.fromisoformat(_get(client, b)["start_date"]) > _now() + timedelta(hours=9)
 
     client.patch(f"/api/tasks/{a}", json={
@@ -230,7 +230,7 @@ def _row(session, task_id):
 def test_ready_tasks_get_eligible_since_and_waiting_ones_do_not(client, session, project_id):
     gpu = _gpu(client, "GPU")
     a = _task(client, project_id, gpu)
-    b = _task(client, project_id, gpu, depends_on_id=a)
+    b = _task(client, project_id, gpu, depends_on_ids=[a])
     assert _row(session, a).eligible_since is not None
     assert _row(session, b).eligible_since is None
     client.patch(f"/api/tasks/{a}", json={"status": "done"})
@@ -310,7 +310,7 @@ def test_emails_carry_task_numbers(client, project_id, monkeypatch):
     assert subject == f"DONE: #{done} t" and f"Task: #{done} t" in body
 
     up = _task(client, project_id, gpu)
-    down = _task(client, project_id, gpu, depends_on_id=up)
+    down = _task(client, project_id, gpu, depends_on_ids=[up])
     client.delete(f"/api/tasks/{up}")
     subject, body = sent[-1]
     assert f"#{up} 't' was deleted" in body and f"• #{down} t" in body

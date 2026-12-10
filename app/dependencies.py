@@ -32,9 +32,8 @@ def dependency_ids(session: Session, task_id: int) -> list[int]:
 
 
 def dependency_fields(dep_ids: list[int]) -> dict:
-    """Response fields: depends_on_ids, plus the deprecated single
-    depends_on_id (the lowest id, or None) kept for older API clients."""
-    return {"depends_on_ids": dep_ids, "depends_on_id": dep_ids[0] if dep_ids else None}
+    """Response fields for a task's dependencies."""
+    return {"depends_on_ids": dep_ids}
 
 
 def set_dependencies(session: Session, task_id: int, dep_ids: Iterable[int]) -> None:

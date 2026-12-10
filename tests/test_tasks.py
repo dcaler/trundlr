@@ -132,21 +132,21 @@ def test_delete_task(client, project_id):
 
 
 def test_delete_task_that_others_depend_on(client, project_id):
-    """Deleting a prerequisite must not 500 on the depends_on_id FK. Dependents
+    """Deleting a prerequisite must not 500 on the dependency FK. Dependents
     get their link cleared, are forced to blocked, and flagged dependency_broken
     so the user is prompted to choose a new dependency."""
     a = client.post("/api/tasks/", json={"title": "A", "project_id": project_id}).json()
-    b = client.post("/api/tasks/", json={"title": "B", "project_id": project_id, "depends_on_id": a["id"]}).json()
+    b = client.post("/api/tasks/", json={"title": "B", "project_id": project_id, "depends_on_ids": [a["id"]]}).json()
 
     assert client.delete(f"/api/tasks/{a['id']}").status_code == 204
     after = client.get(f"/api/tasks/{b['id']}").json()
-    assert after["depends_on_id"] is None
+    assert after["depends_on_ids"] == []
     assert after["status"] == "blocked"
     assert after["dependency_broken"] is True
 
     # Setting a new dependency clears the flag.
     c = client.post("/api/tasks/", json={"title": "C", "project_id": project_id}).json()
-    fixed = client.patch(f"/api/tasks/{b['id']}", json={"depends_on_id": c["id"]}).json()
+    fixed = client.patch(f"/api/tasks/{b['id']}", json={"depends_on_ids": [c["id"]]}).json()
     assert fixed["dependency_broken"] is False
 
 
@@ -291,7 +291,7 @@ def test_open_only_leaves_out_done_and_failed(client, project_id):
 def test_open_only_keeps_completed_tasks_that_open_tasks_depend_on(client, project_id):
     dep = _task(client, project_id, "Finished dep", status="done")
     _task(client, project_id, "Unrelated done", status="done")
-    _task(client, project_id, "Waiter", depends_on_id=dep["id"])
+    _task(client, project_id, "Waiter", depends_on_ids=[dep["id"]])
     titles = {x["title"] for x in client.get("/api/tasks/?open_only=true").json()}
     assert titles == {"Finished dep", "Waiter"}
 

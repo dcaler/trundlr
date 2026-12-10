@@ -18,7 +18,6 @@ NonEmptyStr = Annotated[str, Field(min_length=1)]
 
 # A foreign-key id supplied in a request body, bounded to SQLite's int range.
 BodyId = Annotated[int, Field(ge=1, le=MAX_DB_INT)]
-OptionalBodyId = Annotated[Optional[int], Field(ge=1, le=MAX_DB_INT)]
 
 
 class ProjectCreate(BaseModel):
@@ -139,6 +138,14 @@ def _validate_date_range(start: Optional[datetime], end: Optional[datetime]) -> 
         raise ValueError("end_date must not be before start_date")
 
 
+def _reject_removed_fields(data):
+    """depends_on_id was removed: refuse it rather than silently drop the
+    dependency, so an old client gets a 422 instead of a task that runs early."""
+    if isinstance(data, dict) and "depends_on_id" in data:
+        raise ValueError("depends_on_id was removed: send depends_on_ids (a list) instead")
+    return data
+
+
 class TaskCreate(BaseModel):
     title: NonEmptyStr
     description: Optional[str] = None
@@ -146,8 +153,6 @@ class TaskCreate(BaseModel):
     project_id: BodyId
     resource_ids: list[BodyId] = []
     depends_on_ids: list[BodyId] = []
-    # Deprecated: one dependency, added to depends_on_ids. Use depends_on_ids.
-    depends_on_id: OptionalBodyId = None
     start_date: Optional[datetime] = None
     end_date: Optional[datetime] = None
     duration: Optional[PositiveFloat] = None
@@ -155,10 +160,12 @@ class TaskCreate(BaseModel):
     notify: bool = False
 
     def all_dependency_ids(self) -> list[int]:
-        ids = list(self.depends_on_ids)
-        if self.depends_on_id is not None and self.depends_on_id not in ids:
-            ids.append(self.depends_on_id)
-        return sorted(set(ids))
+        return sorted(set(self.depends_on_ids))
+
+    @model_validator(mode="before")
+    @classmethod
+    def no_depends_on_id(cls, data):
+        return _reject_removed_fields(data)
 
     @model_validator(mode="after")
     def end_after_start(self) -> "TaskCreate":
@@ -173,8 +180,6 @@ class TaskUpdate(BaseModel):
     resource_ids: Optional[list[BodyId]] = None
     # Replaces the task's dependencies ([] clears them).
     depends_on_ids: Optional[list[BodyId]] = None
-    # Deprecated: sets exactly one dependency (null clears). Use depends_on_ids.
-    depends_on_id: OptionalBodyId = None
     start_date: Optional[datetime] = None
     end_date: Optional[datetime] = None
     duration: Optional[PositiveFloat] = None
@@ -185,6 +190,11 @@ class TaskUpdate(BaseModel):
     notify: Optional[bool] = None
     dependency_broken: Optional[bool] = None
     project_id: Optional[BodyId] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def no_depends_on_id(cls, data):
+        return _reject_removed_fields(data)
 
     @model_validator(mode="after")
     def end_after_start(self) -> "TaskUpdate":
@@ -208,8 +218,6 @@ class TaskSummary(BaseModel):
     project_id: int
     resource_ids: list[int] = []
     depends_on_ids: list[int] = []
-    # Deprecated: the lowest of depends_on_ids (null if none). Use depends_on_ids.
-    depends_on_id: Optional[int] = None
     pinned: bool = False
     notify: bool = False
     dependency_broken: bool = False

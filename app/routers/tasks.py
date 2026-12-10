@@ -169,7 +169,7 @@ COMPLETED_STATUSES = (TaskStatus.done, TaskStatus.failed)
 
 # Columns the list returns; log_tail is left out and never loaded.
 _SUMMARY_FIELDS = [f for f in TaskSummary.model_fields
-                   if f not in ("resource_ids", "depends_on_ids", "depends_on_id")]
+                   if f not in ("resource_ids", "depends_on_ids")]
 
 
 @router.get("/", response_model=List[TaskSummary])
@@ -233,7 +233,7 @@ def create_task(data: TaskCreate, session: Session = Depends(get_db), skip_reflo
     dep_ids = data.all_dependency_ids()
     _check_dependencies(dep_ids, session)
 
-    task = Task(**data.model_dump(exclude={"resource_ids", "depends_on_ids", "depends_on_id"}))
+    task = Task(**data.model_dump(exclude={"resource_ids", "depends_on_ids"}))
     session.add(task)
     session.flush()
     _set_resources(task.id, data.resource_ids, session)
@@ -269,15 +269,9 @@ def update_task(
         # Retrying a task a pool lane took: back onto the pool, for any member.
         _return_to_pool(session, task)
 
-    if "depends_on_ids" in updates and "depends_on_id" in updates:
-        raise HTTPException(status_code=422,
-                            detail="Send depends_on_ids or the deprecated depends_on_id, not both")
     new_deps = None
     if "depends_on_ids" in updates:
         new_deps = sorted(set(updates.pop("depends_on_ids") or []))
-    elif "depends_on_id" in updates:
-        single = updates.pop("depends_on_id")
-        new_deps = [single] if single is not None else []
     if new_deps is not None:
         _check_dependencies(new_deps, session)
         if task_id in new_deps or would_cycle(session, task_id, new_deps):
