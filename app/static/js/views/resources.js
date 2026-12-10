@@ -91,6 +91,17 @@ function runnerEnvField(r = null) {
   </div>`;
 }
 
+// Most different projects a day (a person can't switch between many at once).
+// Empty means no limit; on a new resource, empty leaves the server default
+// (2 for a person, no limit for a machine).
+function projectCapField(r = null) {
+  const v = r ? (r.max_projects_per_day ?? '') : '';
+  return `<div><label title="Re-flow moves a task from a further project to a later day. Empty = no limit.">Projects / day</label>
+    <input name="max_projects_per_day" type="number" min="1" step="1" value="${v}"
+      placeholder="${r ? 'no limit' : 'default'}" style="width:90px">
+  </div>`;
+}
+
 function spansLabel(r, byId) {
   const name = id => byId[id]?.name || `#${id}`;
   if ((r.member_ids || []).length) return ` · pool of ${r.member_ids.map(name).join(', ')}`;
@@ -116,6 +127,7 @@ function buildPayload(fd, form) {
     spans_ids: fd.getAll('spans_ids').map(Number),
     member_ids: fd.getAll('member_ids').map(Number),
     runner_env: fd.get('runner_env') || null,
+    max_projects_per_day: fd.get('max_projects_per_day') ? Number(fd.get('max_projects_per_day')) : null,
   };
 }
 
@@ -267,6 +279,7 @@ function renderDetailsForm(resource, resources, windowCount) {
       ${spanned || (r.member_ids || []).length ? '' : spansField(resources, r.id, r.spans_ids || [])}
       ${spanned || member || (r.spans_ids || []).length ? '' : membersField(resources, r.id, r.member_ids || [])}
       ${runnerEnvField(r)}
+      ${projectCapField(r)}
       <div class="avail-fields${note ? ' not-in-use' : ''}"${note ? ' style="opacity:0.55"' : ''}>
         <label>Default availability</label>
         ${note ? `<p class="avail-note" style="color:var(--text-muted);font-size:0.85rem;margin:0 0 0.25rem">${escHtml(note)}</p>` : ''}
@@ -420,6 +433,7 @@ async function showResourcesList(el) {
       ${spansField(resources)}
       ${membersField(resources)}
       ${runnerEnvField()}
+      ${projectCapField()}
       <div style="align-self:flex-end">
         <button type="submit" class="btn btn-primary">+ Add Resource</button>
       </div>
@@ -440,6 +454,7 @@ async function showResourcesList(el) {
     e.preventDefault();
     const fd = new FormData(e.target);
     const payload = buildPayload(fd, e.target);
+    if (payload.max_projects_per_day === null) delete payload.max_projects_per_day;  // server default
     try {
       await api.post('/resources/', payload);
       await showResourcesList(el);

@@ -110,6 +110,10 @@ def apply_migrations(engine):
         if "runner_env" not in resource_cols:
             conn.execute(text("ALTER TABLE resource ADD COLUMN runner_env TEXT"))
             conn.commit()
+        if "max_projects_per_day" not in resource_cols:
+            conn.execute(text("ALTER TABLE resource ADD COLUMN max_projects_per_day INTEGER"))
+            conn.execute(text("UPDATE resource SET max_projects_per_day = 2 WHERE kind = 'human'"))
+            conn.commit()
         if "available_from" not in resource_cols:
             conn.execute(text("ALTER TABLE resource ADD COLUMN available_from TEXT"))
             conn.execute(text("ALTER TABLE resource ADD COLUMN available_to TEXT"))

@@ -598,6 +598,13 @@ def _earliest_slot(
         days = min(total_days, days * 2)
 
 
+def _days_touched(start: datetime, end: datetime) -> list[date]:
+    """Calendar days a [start, end) block falls on (an end at midnight does not
+    reach into the next day)."""
+    last = (end - timedelta(microseconds=1)).date() if end > start else start.date()
+    return list(_days(start.date(), last))
+
+
 def task_duration(task: Task) -> timedelta:
     """Block length to schedule: the duration field (hours), else the existing
     start→end span, else 1 hour."""
@@ -712,6 +719,52 @@ def reflow_schedule(session: Session) -> dict:
                     occupy(rid, (t.start_date, t.end_date))
             end_of[t.id] = t.end_date
 
+    # Project cap: a resource with max_projects_per_day (a person) works on at
+    # most that many different projects in a day. day_projects records which
+    # projects each capped resource already has on each day. Fixed and pinned
+    # tasks count toward it but are never moved, so they may go over it.
+    capped = {rid for rid, r in resources.items() if r.max_projects_per_day}
+    day_projects: dict[int, dict[date, set[int]]] = {rid: {} for rid in capped}
+
+    def note_projects(rids: Iterable[int], project_id: int, start: datetime, end: datetime) -> None:
+        for rid in rids:
+            if rid in capped:
+                for day in _days_touched(start, end):
+                    day_projects[rid].setdefault(day, set()).add(project_id)
+
+    for t in tasks:
+        if t.id in end_of and t.start_date:
+            note_projects(res_by_task.get(t.id, []), t.project_id, t.start_date, t.end_date)
+
+    def first_full_day(lanes: list[int], project_id: int, start: datetime, end: datetime):
+        """The first day of [start, end) on which a capped lane already has its
+        limit of other projects, or None if the task fits under every cap."""
+        for day in _days_touched(start, end):
+            for rid in lanes:
+                if rid in capped:
+                    on_day = day_projects[rid].get(day, set())
+                    if project_id not in on_day and len(on_day) >= resources[rid].max_projects_per_day:
+                        return day
+        return None
+
+    horizon_end = now + timedelta(days=SCHED_HORIZON_DAYS)
+
+    def capped_slot(lanes: list[int], earliest: datetime, dur: timedelta,
+                    project_id: int) -> Optional[datetime]:
+        """Earliest slot on all `lanes` that also keeps each capped lane within
+        its projects-per-day limit: a full day is skipped, then search again."""
+        while True:
+            s = _earliest_slot([resources[r] for r in lanes], earliest, dur, busy,
+                               windows_by_res, blockouts_by_res, avail_cache)
+            if s is None or not capped.intersection(lanes):
+                return s
+            full = first_full_day(lanes, project_id, s, s + dur)
+            if full is None:
+                return s
+            earliest = datetime.combine(full + timedelta(days=1), time.min)
+            if earliest > horizon_end:
+                return None
+
     def prio(t: Task) -> tuple[int, ...]:
         p = projects.get(t.project_id)
         # A spanning-lane task whose lanes are already draining for it is
@@ -764,11 +817,7 @@ def reflow_schedule(session: Session) -> dict:
             # is a forecast only: the first member runner to ask claims it.
             slot = None
             for lanes in lane_choices(rids):
-                s = _earliest_slot(
-                    [resources[r] for r in lanes],
-                    earliest, task_duration(t), busy, windows_by_res, blockouts_by_res,
-                    avail_cache,
-                )
+                s = capped_slot(lanes, earliest, task_duration(t), t.project_id)
                 if s is not None and (slot is None or s < slot):
                     slot, rids = s, lanes
             if slot is None:
@@ -780,6 +829,7 @@ def reflow_schedule(session: Session) -> dict:
                 end_of[t.id] = end
                 for r in rids:
                     occupy(r, (slot, end))
+                note_projects(rids, t.project_id, slot, end)
             picked = t
             break
         if picked is None:

@@ -53,6 +53,10 @@ class Resource(SQLModel, table=True):
     # Extra environment for this resource's runner, one KEY=value per line
     # (e.g. OLLAMA_URL, CUDA_VISIBLE_DEVICES). Shown in the Helper's commands.
     runner_env: Optional[str] = Field(default=None)
+    # Most different projects this resource works on in one day (None = no
+    # limit). A person can't switch between five lit reviews in a day the way a
+    # GPU can; re-flow moves a task from a further project to a later day.
+    max_projects_per_day: Optional[int] = Field(default=None)
 
 
 class ResourceSpan(SQLModel, table=True):

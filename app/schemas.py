@@ -19,6 +19,9 @@ NonEmptyStr = Annotated[str, Field(min_length=1)]
 # A foreign-key id supplied in a request body, bounded to SQLite's int range.
 BodyId = Annotated[int, Field(ge=1, le=MAX_DB_INT)]
 
+# A new person works on at most this many projects a day unless told otherwise.
+DEFAULT_HUMAN_PROJECTS_PER_DAY = 2
+
 
 class ProjectCreate(BaseModel):
     name: NonEmptyStr
@@ -84,11 +87,19 @@ class ResourceCreate(BaseModel):
     spans_ids: list[BodyId] = []  # lanes this resource is built from (see ResourceSpan)
     member_ids: list[BodyId] = []  # lanes that serve this pool (see ResourcePool)
     runner_env: Optional[str] = None
+    # Left out: 2 for a person, no limit otherwise. Send null for no limit.
+    max_projects_per_day: Optional[int] = Field(default=None, ge=1, le=MAX_DB_INT)
 
     @field_validator("runner_env")
     @classmethod
     def check_runner_env(cls, v: Optional[str]) -> Optional[str]:
         return _validate_runner_env(v)
+
+    @model_validator(mode="after")
+    def default_project_cap(self) -> "ResourceCreate":
+        if "max_projects_per_day" not in self.model_fields_set and self.kind == ResourceKind.human:
+            self.max_projects_per_day = DEFAULT_HUMAN_PROJECTS_PER_DAY
+        return self
 
     @model_validator(mode="after")
     def validate_availability(self) -> "ResourceCreate":
@@ -112,6 +123,7 @@ class ResourceUpdate(BaseModel):
     spans_ids: Optional[list[BodyId]] = None
     member_ids: Optional[list[BodyId]] = None
     runner_env: Optional[str] = None
+    max_projects_per_day: Optional[int] = Field(default=None, ge=1, le=MAX_DB_INT)  # null = no limit
 
     @field_validator("runner_env")
     @classmethod
@@ -129,6 +141,7 @@ class ResourceRead(BaseModel):
     spans_ids: list[int] = []
     member_ids: list[int] = []
     runner_env: Optional[str] = None
+    max_projects_per_day: Optional[int] = None
 
     model_config = {"from_attributes": True}
 
